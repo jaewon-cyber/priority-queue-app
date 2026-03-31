@@ -8,8 +8,8 @@ const execAsync = promisify(exec);
 async function runScoringAction() {
   "use server";
   
-  // Resolve paths robustly across OS.
-  const projectRoot = path.resolve(process.cwd(), "..");
+  // Resolve paths relative to project root
+  const projectRoot = process.cwd();
   const inferenceScript = path.join(projectRoot, "jobs", "run_inference.py");
   
   let resultOutput = "";

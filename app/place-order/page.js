@@ -23,10 +23,10 @@ async function placeOrderAction(formData) {
   // use a transaction
   const insertOrder = db.transaction(() => {
     const orderStmt = db.prepare(`
-      INSERT INTO orders (customer_id, order_datetime, order_total, order_subtotal, tax_amount, shipping_fee)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO orders (customer_id, order_datetime, order_total, order_subtotal, tax_amount, shipping_fee, payment_method, device_type, ip_country, risk_score)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    const info = orderStmt.run(customerId, now, orderTotal, orderTotal, 0, 0);
+    const info = orderStmt.run(customerId, now, orderTotal, orderTotal, 0, 0, 'card', 'desktop', 'US', 50.0);
     const orderId = info.lastInsertRowid;
 
     const itemStmt = db.prepare(`

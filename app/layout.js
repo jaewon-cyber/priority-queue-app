@@ -16,9 +16,9 @@ export default async function RootLayout({ children }) {
   if (customerId) {
     try {
       const db = getDb();
-      const row = db.prepare("SELECT first_name, last_name FROM customers WHERE customer_id = ?").get(customerId);
+      const row = db.prepare("SELECT full_name FROM customers WHERE customer_id = ?").get(customerId);
       if (row) {
-        customerName = `${row.first_name} ${row.last_name}`;
+        customerName = row.full_name;
       }
     } catch(e) {
       console.error(e);

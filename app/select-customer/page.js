@@ -14,7 +14,7 @@ async function selectCustomerAction(formData) {
 
 export default function SelectCustomer() {
   const db = getDb();
-  const customers = db.prepare("SELECT customer_id, first_name, last_name, email FROM customers LIMIT 100").all();
+  const customers = db.prepare("SELECT customer_id, full_name, email FROM customers LIMIT 100").all();
 
   return (
     <div className="max-w-md mx-auto bg-white p-8 rounded shadow">
@@ -29,9 +29,9 @@ export default function SelectCustomer() {
           >
             <option value="">-- Choose a customer --</option>
             {customers.map((c) => (
-              <option key={c.customer_id} value={c.customer_id}>
-                {c.first_name} {c.last_name} ({c.email})
-              </option>
+               <option key={c.customer_id} value={c.customer_id}>
+                 {c.full_name} ({c.email})
+               </option>
             ))}
           </select>
         </div>

@@ -9,7 +9,7 @@ export default async function Dashboard() {
   if (!customerId) redirect("/select-customer");
 
   const db = getDb();
-  const customer = db.prepare("SELECT first_name, last_name, email FROM customers WHERE customer_id = ?").get(customerId);
+  const customer = db.prepare("SELECT full_name, email FROM customers WHERE customer_id = ?").get(customerId);
   
   if (!customer) {
     return <div>Customer not found in DB.</div>;
@@ -28,7 +28,7 @@ export default async function Dashboard() {
 
   return (
     <div className="bg-white p-8 rounded shadow max-w-4xl mx-auto">
-      <h2 className="text-2xl font-bold mb-4">{customer.first_name} {customer.last_name} Dashboard</h2>
+      <h2 className="text-2xl font-bold mb-4">{customer.full_name} Dashboard</h2>
       <p className="text-gray-500 mb-6">{customer.email}</p>
 
       <div className="grid grid-cols-2 gap-4 mb-8">
