@@ -1,0 +1,6 @@
+.queue-table th {
+  text-align: left;
+}
+.queue-table td {
+  border-bottom: 1px solid #e5e7eb;
+}
