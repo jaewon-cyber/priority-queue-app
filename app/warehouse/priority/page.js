@@ -17,7 +17,7 @@ async function runScoringAction() {
   try {
     const { stdout, stderr } = await execAsync(`python "${inferenceScript}"`, {
       cwd: projectRoot,
-      timeout: 30000,
+      timeout: 120000,
     });
     resultOutput = stdout + (stderr ? "\nErrors:\n" + stderr : "");
   } catch (err) {
@@ -39,31 +39,62 @@ export default async function PriorityQueue(props) {
     }
   }
 
-  const db = getDb();
+  const supabase = getDb();
 
-  // Try parsing the query but if predictions table doesn't exist yet, handle gracefully.
   let rows = [];
   try {
-    rows = db.prepare(`
-      SELECT
-        o.order_id,
-        o.order_datetime,
-        o.order_total,
-        (CASE WHEN EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.order_id) THEN 1 ELSE 0 END) AS fulfilled,
-        c.customer_id,
-        c.full_name AS customer_name,
-        p.late_delivery_probability,
-        p.predicted_late_delivery,
-        p.prediction_timestamp
-      FROM orders o
-      JOIN customers c ON c.customer_id = o.customer_id
-      JOIN order_predictions p ON p.order_id = o.order_id
-      WHERE o.order_id NOT IN (SELECT order_id FROM shipments)
-      ORDER BY p.late_delivery_probability DESC, o.order_datetime ASC
-      LIMIT 50;
-    `).all();
+    // Query from order_predictions (small table) and join to orders, customers, shipments
+    const { data: rawRows, error } = await supabase
+      .from('order_predictions')
+      .select(`
+        order_id,
+        late_delivery_probability,
+        predicted_late_delivery,
+        prediction_timestamp,
+        orders (
+          order_id,
+          order_datetime,
+          order_total,
+          customer_id,
+          customers ( customer_id, full_name ),
+          shipments ( order_id )
+        )
+      `);
+
+    if (error) throw new Error(error.message);
+
+    rows = (rawRows || [])
+      .filter(r => {
+        const order = r.orders;
+        if (!order) return false;
+        // Filter out fulfilled orders
+        if (order.shipments && order.shipments.length > 0) return false;
+        return true;
+      })
+      .map(r => {
+        const order = r.orders;
+        const cust = order.customers;
+        return {
+          order_id: r.order_id,
+          order_datetime: order.order_datetime,
+          order_total: order.order_total,
+          fulfilled: 0,
+          customer_id: cust?.customer_id,
+          customer_name: cust?.full_name,
+          late_delivery_probability: r.late_delivery_probability,
+          predicted_late_delivery: r.predicted_late_delivery,
+          prediction_timestamp: r.prediction_timestamp,
+        };
+      })
+      .sort((a,b) => {
+         if (b.late_delivery_probability !== a.late_delivery_probability) {
+             return b.late_delivery_probability - a.late_delivery_probability;
+         }
+         return new Date(a.order_datetime) - new Date(b.order_datetime);
+      })
+      .slice(0, 50);
   } catch (err) {
-    if (err.message.includes("no such table: order_predictions")) {
+    if (err.message.includes("relation") && err.message.includes("order_predictions")) {
       return (
         <div className="bg-white p-8 rounded shadow max-w-5xl mx-auto">
           <h2 className="text-2xl font-bold mb-4 text-red-600">No predictions found.</h2>
@@ -132,7 +163,7 @@ export default async function PriorityQueue(props) {
                    </span>
                  </td>
                  <td className="p-3 text-xs text-gray-500 text-center">
-                    {new Date(row.prediction_timestamp + "Z").toLocaleTimeString()}
+                     {new Date(row.prediction_timestamp).toLocaleTimeString()}
                  </td>
                </tr>
             ))}

@@ -1,7 +1,8 @@
-import sqlite3
 import pandas as pd
 import pickle
 import os
+import requests
+from dotenv import load_dotenv
 from datetime import datetime, UTC
 import random
 import warnings
@@ -10,34 +11,70 @@ warnings.filterwarnings("ignore")
 
 # Base directory
 base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-db_path = os.path.join(base_dir, 'shop.db')
 model_path = os.path.join(base_dir, 'ml', 'model.pkl')
-
-if not os.path.exists(db_path):
-    print(f"Error: Database not found at {db_path}")
-    exit(1)
 
 if not os.path.exists(model_path):
     print(f"Error: Model not found at {model_path}")
     exit(1)
 
-# Connect to DB
-conn = sqlite3.connect(db_path)
+# Load environment variables
+load_dotenv(os.path.join(base_dir, '.env.local'))
+supabase_url = os.getenv('SUPABASE_URL')
+supabase_key = os.getenv('SUPABASE_ANON_KEY')
+
+if not supabase_url or not supabase_key:
+    print("Error: Supabase config not found.")
+    exit(1)
+
+headers = {
+    "apikey": supabase_key,
+    "Authorization": f"Bearer {supabase_key}",
+    "Content-Type": "application/json"
+}
+
+def fetch_all_rows(table, select="*"):
+    """Paginate through Supabase REST API to get ALL rows (default limit is 1000)."""
+    all_rows = []
+    page_size = 1000
+    offset = 0
+    while True:
+        resp = requests.get(
+            f"{supabase_url}/rest/v1/{table}?select={select}&limit={page_size}&offset={offset}",
+            headers=headers
+        )
+        resp.raise_for_status()
+        batch = resp.json()
+        all_rows.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return all_rows
 
 # 1. Fetch unfulfilled orders for is_fraud scoring
-query = """
-SELECT 
-    o.*, 
-    c.gender, c.city, c.state, c.customer_segment, c.loyalty_tier
-FROM orders o
-JOIN customers c ON o.customer_id = c.customer_id
-WHERE o.order_id NOT IN (SELECT order_id FROM shipments)
-"""
-df = pd.read_sql(query, conn)
+print("Fetching shipments...")
+fulfilled_orders = set(item['order_id'] for item in fetch_all_rows("shipments", "order_id"))
+print(f"  Found {len(fulfilled_orders)} fulfilled orders.")
+
+print("Fetching orders to score...")
+orders_data = fetch_all_rows("orders")
+print(f"  Found {len(orders_data)} total orders.")
+
+unfulfilled_orders = [o for o in orders_data if o.get('order_id') not in fulfilled_orders]
+print(f"  Found {len(unfulfilled_orders)} unfulfilled orders.")
+
+if not unfulfilled_orders:
+    print("No unfulfilled orders to score.")
+    exit(0)
+
+# Fetch customers
+customers_data = fetch_all_rows("customers", "customer_id,gender,city,state,customer_segment,loyalty_tier")
+
+df_orders = pd.DataFrame(unfulfilled_orders)
+df_customers = pd.DataFrame(customers_data)
+df = pd.merge(df_orders, df_customers, on='customer_id', how='inner')
 
 if df.empty:
-    print("No unfulfilled orders to score.")
-    conn.close()
+    print("No matching customer data for unfulfilled orders.")
     exit(0)
 
 # 2. Load model and predict is_fraud
@@ -48,8 +85,6 @@ numeric_features = ['order_total', 'order_subtotal', 'tax_amount', 'shipping_fee
 categorical_features = ['payment_method', 'device_type', 'ip_country', 'customer_segment', 'loyalty_tier']
 X = df[numeric_features + categorical_features]
 
-# Get probabilities for is_fraud (risk_score = prob * 100)
-# Note: Using predict_proba if available, else predict
 try:
     probs = model.predict_proba(X)[:, 1]
 except Exception:
@@ -59,38 +94,37 @@ except Exception:
 for idx, row in df.iterrows():
     risk_score = float(probs[idx] * 100)
     is_fraud = 1 if risk_score > 80 else 0
-    conn.execute("UPDATE orders SET risk_score = ?, is_fraud = ? WHERE order_id = ?", (risk_score, is_fraud, int(row['order_id'])))
+    order_id = int(row['order_id'])
+    
+    payload = {
+        "risk_score": risk_score,
+        "is_fraud": is_fraud
+    }
+    patch_req = requests.patch(f"{supabase_url}/rest/v1/orders?order_id=eq.{order_id}", headers=headers, json=payload)
+    patch_req.raise_for_status()
 
 # 4. Prepare Late Delivery Priority Queue predictions
-# Since the warehouse page specifically asks for late delivery, we'll simulate it or use a simple logic.
-# For this assignment, we'll use a random probability skewed by shipping fee or other factors to make it interesting.
 now_str = datetime.now(UTC).isoformat()
 
-# Ensure order_predictions table exists (was created in training, but just in case)
-conn.execute("""
-CREATE TABLE IF NOT EXISTS order_predictions (
-    order_id INTEGER PRIMARY KEY,
-    late_delivery_probability REAL,
-    predicted_late_delivery INTEGER,
-    prediction_timestamp TEXT,
-    FOREIGN KEY (order_id) REFERENCES orders(order_id)
-)
-""")
+# using requests.post with Prefer=resolution=merge-duplicates to act like UPSERT
+upsert_headers = {**headers, "Prefer": "resolution=merge-duplicates"}
 
+predictions_payload = []
 for idx, row in df.iterrows():
-    # Simulate a late delivery probability
-    # Orders with higher shipping fee or certain countries are more "at risk" for this demo
     base_prob = 0.2
     if row['ip_country'] != 'US': base_prob += 0.3
     if row['order_total'] > 500: base_prob += 0.2
     late_prob = min(0.99, base_prob + random.uniform(0, 0.2))
     
-    conn.execute("""
-        INSERT OR REPLACE INTO order_predictions (order_id, late_delivery_probability, predicted_late_delivery, prediction_timestamp)
-        VALUES (?, ?, ?, ?)
-    """, (int(row['order_id']), late_prob, 1 if late_prob > 0.6 else 0, now_str))
-
-conn.commit()
-conn.close()
+    predictions_payload.append({
+        "order_id": int(row['order_id']),
+        "late_delivery_probability": late_prob,
+        "predicted_late_delivery": 1 if late_prob > 0.6 else 0,
+        "prediction_timestamp": now_str
+    })
+    
+if predictions_payload:
+    post_req = requests.post(f"{supabase_url}/rest/v1/order_predictions", headers=upsert_headers, json=predictions_payload)
+    post_req.raise_for_status()
 
 print(f"Scored {len(df)} orders successfully. Updated orders and order_predictions table.")

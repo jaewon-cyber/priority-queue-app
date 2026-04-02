@@ -8,23 +8,32 @@ export default async function Dashboard() {
   const customerId = cookieStore.get("customerId")?.value;
   if (!customerId) redirect("/select-customer");
 
-  const db = getDb();
-  const customer = db.prepare("SELECT full_name, email FROM customers WHERE customer_id = ?").get(customerId);
+  const supabase = getDb();
+  const { data: customer } = await supabase.from('customers').select('full_name, email').eq('customer_id', customerId).single();
   
   if (!customer) {
     return <div>Customer not found in DB.</div>;
   }
 
   // Get total orders and spend
-  const stats = db.prepare("SELECT count(order_id) as total_orders, sum(order_total) as total_spend FROM orders WHERE customer_id = ?").get(customerId);
-  const recentOrders = db.prepare(`
-    SELECT 
-      o.order_id, o.order_datetime, o.order_total,
-      (CASE WHEN EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.order_id) THEN 1 ELSE 0 END) AS fulfilled
-    FROM orders o 
-    WHERE customer_id = ? 
-    ORDER BY order_datetime DESC LIMIT 5
-  `).all(customerId);
+  const { data: allOrders } = await supabase.from('orders').select('order_total').eq('customer_id', customerId);
+  const total_orders = allOrders ? allOrders.length : 0;
+  const total_spend = allOrders ? allOrders.reduce((sum, o) => sum + o.order_total, 0) : 0;
+  const stats = { total_orders, total_spend };
+
+  const { data: rawRecent } = await supabase
+    .from('orders')
+    .select('order_id, order_datetime, order_total, shipments(order_id)')
+    .eq('customer_id', customerId)
+    .order('order_datetime', { ascending: false })
+    .limit(5);
+
+  const recentOrders = (rawRecent || []).map(o => ({
+     order_id: o.order_id,
+     order_datetime: o.order_datetime,
+     order_total: o.order_total,
+     fulfilled: o.shipments && o.shipments.length > 0 ? 1 : 0
+  }));
 
   return (
     <div className="bg-white p-8 rounded shadow max-w-4xl mx-auto">

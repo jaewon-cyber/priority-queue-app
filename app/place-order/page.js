@@ -13,30 +13,40 @@ async function placeOrderAction(formData) {
 
   if (!productId || !quantity || quantity < 1) return;
 
-  const db = getDb();
-  const product = db.prepare("SELECT price FROM products WHERE product_id = ?").get(productId);
+  const supabase = getDb();
+  const { data: product, error: productErr } = await supabase.from('products').select('price').eq('product_id', productId).single();
+  console.log("Product lookup:", product, productErr);
   if (!product) return;
 
   const orderTotal = product.price * quantity;
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const now = new Date().toISOString();
 
-  // use a transaction
-  const insertOrder = db.transaction(() => {
-    const orderStmt = db.prepare(`
-      INSERT INTO orders (customer_id, order_datetime, order_total, order_subtotal, tax_amount, shipping_fee, payment_method, device_type, ip_country, risk_score)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    const info = orderStmt.run(customerId, now, orderTotal, orderTotal, 0, 0, 'card', 'desktop', 'US', 50.0);
-    const orderId = info.lastInsertRowid;
+  // sequential inserts
+  const { data: order, error: orderErr } = await supabase.from('orders').insert({
+      customer_id: parseInt(customerId, 10),
+      order_datetime: now,
+      order_total: orderTotal,
+      order_subtotal: orderTotal,
+      tax_amount: 0,
+      shipping_fee: 0,
+      payment_method: 'card',
+      device_type: 'desktop',
+      ip_country: 'US',
+      risk_score: 50.0
+  }).select('order_id').single();
 
-    const itemStmt = db.prepare(`
-      INSERT INTO order_items (order_id, product_id, quantity, unit_price, line_total)
-      VALUES (?, ?, ?, ?, ?)
-    `);
-    itemStmt.run(orderId, productId, quantity, product.price, orderTotal);
-  });
+  console.log("Order insert result:", order, "Error:", orderErr);
 
-  insertOrder();
+  if (order) {
+    const { error: itemErr } = await supabase.from('order_items').insert({
+        order_id: order.order_id,
+        product_id: productId,
+        quantity: quantity,
+        unit_price: product.price,
+        line_total: orderTotal
+    });
+    console.log("Order item insert error:", itemErr);
+  }
   redirect("/orders");
 }
 
@@ -45,8 +55,8 @@ export default async function PlaceOrder() {
   const customerId = cookieStore.get("customerId")?.value;
   if (!customerId) redirect("/select-customer");
 
-  const db = getDb();
-  const products = db.prepare("SELECT product_id, product_name, price FROM products LIMIT 50").all();
+  const supabase = getDb();
+  const { data: products } = await supabase.from('products').select('product_id, product_name, price').limit(50);
 
   return (
     <div className="max-w-md mx-auto bg-white p-8 rounded shadow">

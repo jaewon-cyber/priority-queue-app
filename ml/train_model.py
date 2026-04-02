@@ -1,8 +1,9 @@
-import sqlite3
 import pandas as pd
 import numpy as np
 import pickle
 import os
+import requests
+from dotenv import load_dotenv
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
@@ -10,24 +11,35 @@ from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 
+# Load environment variables
+load_dotenv('.env.local')
+supabase_url = os.getenv('SUPABASE_URL')
+supabase_key = os.getenv('SUPABASE_ANON_KEY')
+
+if not supabase_url or not supabase_key:
+    print("Error: Supabase config not found.")
+    exit(1)
+
+headers = {
+    "apikey": supabase_key,
+    "Authorization": f"Bearer {supabase_key}"
+}
+
 # Ensure directories exist
 os.makedirs('ml', exist_ok=True)
 
-# Load data - robust path
-db_path = 'shop.db'
-if not os.path.exists(db_path):
-    print(f"Error: {db_path} not found.")
-    exit(1)
+# Fetch orders using REST API
+print("Fetching data from Supabase...")
+o_resp = requests.get(f"{supabase_url}/rest/v1/orders?select=*", headers=headers)
+o_resp.raise_for_status()
+df_orders = pd.DataFrame(o_resp.json())
 
-conn = sqlite3.connect(db_path)
-query = """
-SELECT 
-    o.*, 
-    c.gender, c.city, c.state, c.customer_segment, c.loyalty_tier
-FROM orders o
-JOIN customers c ON o.customer_id = c.customer_id
-"""
-df = pd.read_sql(query, conn)
+c_resp = requests.get(f"{supabase_url}/rest/v1/customers?select=customer_id,gender,city,state,customer_segment,loyalty_tier", headers=headers)
+c_resp.raise_for_status()
+df_customers = pd.DataFrame(c_resp.json())
+
+# Join tables
+df = pd.merge(df_orders, df_customers, on='customer_id', how='inner')
 
 # Simple training for is_fraud
 target = 'is_fraud'
@@ -62,17 +74,3 @@ with open('ml/model.pkl', 'wb') as f:
     pickle.dump(model, f)
 print("Saved ml/model.pkl")
 
-# Prepare order_predictions table for Warehouse UI
-conn.execute("DROP TABLE IF EXISTS order_predictions")
-conn.execute("""
-CREATE TABLE order_predictions (
-    order_id INTEGER PRIMARY KEY,
-    late_delivery_probability REAL,
-    predicted_late_delivery INTEGER,
-    prediction_timestamp TEXT,
-    FOREIGN KEY (order_id) REFERENCES orders(order_id)
-)
-""")
-conn.commit()
-print("Created order_predictions table for warehouse queue.")
-conn.close()

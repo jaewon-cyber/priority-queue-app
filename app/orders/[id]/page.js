@@ -9,15 +9,20 @@ export default async function OrderDetail(props) {
   const customerId = cookieStore.get("customerId")?.value;
   if (!customerId) redirect("/select-customer");
 
-  const db = getDb();
+  const supabase = getDb();
   const orderId = Number(params.id);
 
-  const lines = db.prepare(`
-    SELECT p.product_name, oi.quantity, oi.unit_price, oi.line_total
-    FROM order_items oi
-    JOIN products p ON p.product_id = oi.product_id
-    WHERE oi.order_id = ?
-  `).all(orderId);
+  const { data: rawLines } = await supabase
+    .from('order_items')
+    .select('quantity, unit_price, line_total, products(product_name)')
+    .eq('order_id', orderId);
+
+  const lines = (rawLines || []).map(l => ({
+     product_name: l.products?.product_name,
+     quantity: l.quantity,
+     unit_price: l.unit_price,
+     line_total: l.line_total
+  }));
 
   return (
     <div className="bg-white p-8 rounded shadow max-w-4xl mx-auto">

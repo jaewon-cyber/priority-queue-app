@@ -1,24 +1,17 @@
-import Database from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { createClient } from '@supabase/supabase-js';
 
-let db = null;
+let supabase = null;
 
 export function getDb() {
-  if (db) return db;
+  if (supabase) return supabase;
   
-  // Use /tmp on Vercel for write access if needed, or local shop.db
-  let dbPath = path.resolve(process.cwd(), 'shop.db');
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_ANON_KEY;
   
-  if (process.env.VERCEL) {
-    const tmpPath = '/tmp/shop.db';
-    if (!fs.existsSync(tmpPath) && fs.existsSync(dbPath)) {
-      fs.copyFileSync(dbPath, tmpPath);
-    }
-    dbPath = tmpPath;
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error("Missing Supabase environment variables! Ensure SUPABASE_URL and SUPABASE_ANON_KEY are set in .env.local");
   }
   
-  db = new Database(dbPath, { fileMustExist: true });
-  db.pragma('journal_mode = WAL');
-  return db;
+  supabase = createClient(supabaseUrl, supabaseKey);
+  return supabase;
 }

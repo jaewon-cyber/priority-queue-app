@@ -18,12 +18,17 @@ export default async function RootLayout({ children }) {
 
   if (customerId) {
     try {
-      const db = getDb();
-      const row = db.prepare("SELECT full_name FROM customers WHERE customer_id = ?").get(customerId);
+      const supabase = getDb();
+      const { data: row, error } = await supabase
+        .from('customers')
+        .select('full_name')
+        .eq('customer_id', customerId)
+        .single();
+
       if (row) {
         customerName = row.full_name;
       }
-    } catch(e) {
+    } catch (e) {
       console.error(e);
     }
   }

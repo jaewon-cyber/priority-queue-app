@@ -8,17 +8,19 @@ export default async function Orders() {
   const customerId = cookieStore.get("customerId")?.value;
   if (!customerId) redirect("/select-customer");
 
-  const db = getDb();
-  const orders = db.prepare(`
-    SELECT 
-      o.order_id, 
-      o.order_datetime, 
-      o.order_total,
-      (CASE WHEN EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.order_id) THEN 1 ELSE 0 END) AS fulfilled
-    FROM orders o
-    WHERE o.customer_id = ?
-    ORDER BY o.order_datetime DESC
-  `).all(customerId);
+  const supabase = getDb();
+  const { data: rawOrders } = await supabase
+    .from('orders')
+    .select('order_id, order_datetime, order_total, shipments(order_id)')
+    .eq('customer_id', customerId)
+    .order('order_datetime', { ascending: false });
+
+  const orders = (rawOrders || []).map(o => ({
+    order_id: o.order_id,
+    order_datetime: o.order_datetime,
+    order_total: o.order_total,
+    fulfilled: o.shipments && o.shipments.length > 0 ? 1 : 0
+  }));
 
   return (
     <div className="bg-white p-8 rounded shadow max-w-4xl mx-auto">

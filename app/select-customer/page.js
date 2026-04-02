@@ -12,9 +12,9 @@ async function selectCustomerAction(formData) {
   }
 }
 
-export default function SelectCustomer() {
-  const db = getDb();
-  const customers = db.prepare("SELECT customer_id, full_name, email FROM customers LIMIT 100").all();
+export default async function SelectCustomer() {
+  const supabase = getDb();
+  const { data: customers } = await supabase.from('customers').select('customer_id, full_name, email').limit(100);
 
   return (
     <div className="max-w-md mx-auto bg-white p-8 rounded shadow">
