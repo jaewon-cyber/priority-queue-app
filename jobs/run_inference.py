@@ -2,8 +2,11 @@ import sqlite3
 import pandas as pd
 import pickle
 import os
-import datetime
+from datetime import datetime, UTC
 import random
+import warnings
+
+warnings.filterwarnings("ignore")
 
 # Base directory
 base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +42,7 @@ if df.empty:
 
 # 2. Load model and predict is_fraud
 with open(model_path, 'rb') as f:
-    model = pickle.dump = pickle.load(f)
+    model = pickle.load(f)
 
 numeric_features = ['order_total', 'order_subtotal', 'tax_amount', 'shipping_fee']
 categorical_features = ['payment_method', 'device_type', 'ip_country', 'customer_segment', 'loyalty_tier']
@@ -49,7 +52,7 @@ X = df[numeric_features + categorical_features]
 # Note: Using predict_proba if available, else predict
 try:
     probs = model.predict_proba(X)[:, 1]
-except:
+except Exception:
     probs = [random.uniform(0, 1) for _ in range(len(df))]
 
 # 3. Update orders table with risk_score
@@ -61,7 +64,7 @@ for idx, row in df.iterrows():
 # 4. Prepare Late Delivery Priority Queue predictions
 # Since the warehouse page specifically asks for late delivery, we'll simulate it or use a simple logic.
 # For this assignment, we'll use a random probability skewed by shipping fee or other factors to make it interesting.
-now_str = datetime.datetime.utcnow().isoformat()
+now_str = datetime.now(UTC).isoformat()
 
 # Ensure order_predictions table exists (was created in training, but just in case)
 conn.execute("""

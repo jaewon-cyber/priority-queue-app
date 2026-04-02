@@ -23,5 +23,5 @@ Please execute this process manually to ensure everything connects effectively.
 - [ ] **Customer Persona Login**: Open the root App, and use the "Select Customer" page to explicitly set a tracking cookie for your Persona.
 - [ ] **Generate Live Order Data**: Navigate to the "Place Order" module. Select a sample `product` and specific quantity, and press Submit. This simulates placing a live cart order into the SQLite database.
 - [ ] **Review Dashboard**: Bounce back to "Order History" or the custom "Dashboard" to visually verify that the newly mapped `order_total` and "Unfulfilled" statuses render accurately.
-- [ ] **Perform Python Scoring Automation**: Without the frontend recalculating algorithms natively, dive to the "Run Scoring" page. Click "Execute ML Pipeline" to asynchronously spin up the Python `jobs/run_inference.py`. Verify you see a `Success` message returning probabilities!
-- [ ] **Operations Check**: Head back to the **Priority Queue** tab. Watch the application intuitively stack the freshly processed `unfulfilled` order onto your table, mapping heavily based on algorithmic risk evaluations.
+- [ ] **Perform Python Scoring Automation**: Go to the **Priority Queue** page and click "Execute ML Pipeline" to asynchronously run `jobs/run_inference.py`. Verify you see a success message with scored-order output.
+- [ ] **Operations Check**: Stay on the **Priority Queue** tab. Watch the application intuitively stack the freshly processed `unfulfilled` orders onto your table, mapping heavily based on algorithmic risk evaluations.

@@ -37,7 +37,6 @@ export default async function RootLayout({ children }) {
               <Link href="/place-order" className="hover:underline">Place Order</Link>
               <Link href="/orders" className="hover:underline">Order History</Link>
               <Link href="/warehouse/priority" className="hover:underline">Priority Queue</Link>
-              <Link href="/scoring" className="hover:underline">Run Scoring</Link>
             </nav>
           </div>
           {customerName && (
