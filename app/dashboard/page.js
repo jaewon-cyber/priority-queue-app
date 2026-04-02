@@ -32,9 +32,9 @@ export default async function Dashboard() {
       <p className="text-gray-500 mb-6">{customer.email}</p>
 
       <div className="grid grid-cols-2 gap-4 mb-8">
-        <div className="bg-indigo-50 p-4 rounded text-center border border-indigo-100">
-          <p className="text-sm font-semibold text-indigo-800 uppercase">Total Orders</p>
-          <p className="text-3xl font-bold text-indigo-900">{stats.total_orders}</p>
+        <div className="bg-blue-50 p-4 rounded text-center border border-blue-100">
+          <p className="text-sm font-semibold text-blue-800 uppercase">Total Orders</p>
+          <p className="text-3xl font-bold text-blue-900">{stats.total_orders}</p>
         </div>
         <div className="bg-green-50 p-4 rounded text-center border border-green-100">
           <p className="text-sm font-semibold text-green-800 uppercase">Total Spend</p>
@@ -58,7 +58,7 @@ export default async function Dashboard() {
           <tbody>
             {recentOrders.map((o) => (
                <tr key={o.order_id} className="hover:bg-gray-50 border-b text-sm">
-                 <td className="p-3"><Link href={`/orders/${o.order_id}`} className="text-indigo-600 hover:underline">{o.order_id}</Link></td>
+                 <td className="p-3"><Link href={`/orders/${o.order_id}`} className="text-blue-600 hover:underline">{o.order_id}</Link></td>
                  <td className="p-3">{new Date(o.order_datetime).toLocaleString()}</td>
                  <td className="p-3">${o.order_total?.toFixed(2)}</td>
                  <td className="p-3">

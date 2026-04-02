@@ -35,7 +35,7 @@ export default function SelectCustomer() {
             ))}
           </select>
         </div>
-        <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded">
+        <button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded">
           Act As Customer
         </button>
       </form>

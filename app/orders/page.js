@@ -39,7 +39,7 @@ export default async function Orders() {
             {orders.map((o) => (
                <tr key={o.order_id} className="hover:bg-gray-50 border-b text-sm">
                  <td className="p-3">
-                   <Link href={`/orders/${o.order_id}`} className="text-indigo-600 hover:underline">
+                   <Link href={`/orders/${o.order_id}`} className="text-blue-600 hover:underline">
                      {o.order_id}
                    </Link>
                  </td>

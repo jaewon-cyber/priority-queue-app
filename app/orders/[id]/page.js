@@ -23,7 +23,7 @@ export default async function OrderDetail(props) {
     <div className="bg-white p-8 rounded shadow max-w-4xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-bold">Order #{orderId} Detail</h2>
-        <Link href="/orders" className="text-sm text-indigo-600 hover:underline">
+        <Link href="/orders" className="text-sm text-blue-600 hover:underline">
           &larr; Back to Orders
         </Link>
       </div>

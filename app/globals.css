@@ -14,13 +14,28 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    /* Kept for nested components referencing these CSS vars natively */
     --background: #0a0a0a;
     --foreground: #ededed;
   }
 }
 
+/* Let Tailwind utilities in layout.js handle body styling */
 body {
-  background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+@keyframes gradient-x {
+  0%, 100% {
+    background-size: 200% 200%;
+    background-position: left center;
+  }
+  50% {
+    background-size: 200% 200%;
+    background-position: right center;
+  }
+}
+
+.animate-gradient-x {
+  animation: gradient-x 15s ease infinite;
 }
