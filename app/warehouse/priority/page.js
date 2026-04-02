@@ -91,7 +91,7 @@ export default async function PriorityQueue(props) {
       <form action={runScoringAction} className="mb-6">
         <button
           type="submit"
-          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded"
+          className="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded"
         >
           Execute ML Pipeline
         </button>
@@ -108,17 +108,17 @@ export default async function PriorityQueue(props) {
       ) : (
         <table className="w-full text-left border-collapse queue-table">
           <thead>
-            <tr className="bg-indigo-50 text-sm font-semibold text-indigo-900">
-              <th className="p-3 border-b border-indigo-200">Order ID</th>
-              <th className="p-3 border-b border-indigo-200">Customer</th>
-              <th className="p-3 border-b border-indigo-200">Date Placed</th>
-              <th className="p-3 border-b border-indigo-200 text-right">Risk Score</th>
-              <th className="p-3 border-b border-indigo-200 text-center">Prediction Log</th>
+            <tr className="bg-blue-50 text-sm font-semibold text-blue-900">
+              <th className="p-3 border-b border-blue-200">Order ID</th>
+              <th className="p-3 border-b border-blue-200">Customer</th>
+              <th className="p-3 border-b border-blue-200">Date Placed</th>
+              <th className="p-3 border-b border-blue-200 text-right">Risk Score</th>
+              <th className="p-3 border-b border-blue-200 text-center">Prediction Log</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-               <tr key={row.order_id} className="hover:bg-indigo-50/50 border-b text-sm transition-colors">
+               <tr key={row.order_id} className="hover:bg-blue-50/50 border-b text-sm transition-colors">
                  <td className="p-3 font-mono font-medium">{row.order_id}</td>
                  <td className="p-3">{row.customer_name}</td>
                  <td className="p-3 text-gray-600">{new Date(row.order_datetime).toLocaleString()}</td>

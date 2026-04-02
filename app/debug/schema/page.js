@@ -54,7 +54,7 @@ export default function SchemaDebugPage() {
                 <tbody>
                   {schemaInfo[table].map(col => (
                     <tr key={col.cid} className="border-b last:border-0 hover:bg-gray-50">
-                      <td className="px-4 py-2 font-mono text-indigo-700">{col.name}</td>
+                      <td className="px-4 py-2 font-mono text-blue-700">{col.name}</td>
                       <td className="px-4 py-2 text-gray-500">{col.type}</td>
                       <td className="px-4 py-2 text-gray-400">{col.pk ? 'Yes' : ''}</td>
                     </tr>

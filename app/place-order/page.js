@@ -67,7 +67,7 @@ export default async function PlaceOrder() {
           <label className="block text-gray-700 text-sm font-bold mb-2">Quantity</label>
           <input type="number" name="quantity" defaultValue={1} min={1} required className="w-full border p-2 rounded focus:outline-none focus:ring bg-gray-50 text-black" />
         </div>
-        <button type="submit" className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+        <button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded">
           Submit Order
         </button>
       </form>
