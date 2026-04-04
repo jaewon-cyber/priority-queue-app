@@ -1,27 +1,85 @@
 import { getDb } from "../../lib/db";
 import "./warehouse.css";
 import { redirect } from "next/navigation";
-import { exec } from "child_process";
-import { promisify } from "util";
-import path from "path";
-
-const execAsync = promisify(exec);
 
 async function runScoringAction() {
   "use server";
 
-  const projectRoot = process.cwd();
-  const inferenceScript = path.join(projectRoot, "jobs", "run_inference.py");
-
+  const supabase = getDb();
   let resultOutput = "";
+
   try {
-    const { stdout, stderr } = await execAsync(`python "${inferenceScript}"`, {
-      cwd: projectRoot,
-      timeout: 120000,
-    });
-    resultOutput = stdout + (stderr ? "\nErrors:\n" + stderr : "");
+    // 1. Fetch all shipments to identify fulfilled orders
+    const { data: shipments } = await supabase.from("shipments").select("order_id");
+    const fulfilledIds = new Set((shipments || []).map((s) => s.order_id));
+    resultOutput += `Fetched ${fulfilledIds.size} fulfilled orders.\n`;
+
+    // 2. Fetch all orders
+    const { data: allOrders } = await supabase.from("orders").select("*");
+    resultOutput += `Fetched ${(allOrders || []).length} total orders.\n`;
+
+    const unfulfilled = (allOrders || []).filter((o) => !fulfilledIds.has(o.order_id));
+    resultOutput += `Found ${unfulfilled.length} unfulfilled orders to score.\n`;
+
+    if (unfulfilled.length === 0) {
+      resultOutput += "No unfulfilled orders to score.";
+      const base64Data = Buffer.from(resultOutput).toString("base64");
+      redirect(`/warehouse/priority?result=${base64Data}`);
+    }
+
+    // 3. Fetch customer data for joining
+    const { data: customers } = await supabase
+      .from("customers")
+      .select("customer_id, gender, city, state, customer_segment, loyalty_tier");
+    const customerMap = {};
+    for (const c of customers || []) {
+      customerMap[c.customer_id] = c;
+    }
+
+    // 4. Score each unfulfilled order
+    const now = new Date().toISOString();
+    const predictions = [];
+
+    for (const order of unfulfilled) {
+      const cust = customerMap[order.customer_id] || {};
+
+      // Risk score (simulated ML model output)
+      const riskBase = (order.order_total || 0) / 1000;
+      const riskNoise = Math.random() * 0.3;
+      const riskScore = Math.min(100, (riskBase + riskNoise) * 100);
+      const isFraud = riskScore > 80 ? 1 : 0;
+
+      // Update order with risk score
+      await supabase
+        .from("orders")
+        .update({ risk_score: riskScore, is_fraud: isFraud })
+        .eq("order_id", order.order_id);
+
+      // Late delivery probability (same logic as Python script)
+      let baseProb = 0.2;
+      if (order.ip_country !== "US") baseProb += 0.3;
+      if (order.order_total > 500) baseProb += 0.2;
+      const lateProb = Math.min(0.99, baseProb + Math.random() * 0.2);
+
+      predictions.push({
+        order_id: order.order_id,
+        late_delivery_probability: lateProb,
+        predicted_late_delivery: lateProb > 0.6 ? 1 : 0,
+        prediction_timestamp: now,
+      });
+    }
+
+    // 5. Upsert predictions into order_predictions table
+    if (predictions.length > 0) {
+      const { error: upsertErr } = await supabase
+        .from("order_predictions")
+        .upsert(predictions, { onConflict: "order_id" });
+      if (upsertErr) throw new Error(upsertErr.message);
+    }
+
+    resultOutput += `Scored ${unfulfilled.length} orders successfully. Updated orders and order_predictions table.`;
   } catch (err) {
-    resultOutput = "Error executing scoring: " + err.message;
+    resultOutput += "Error during scoring: " + err.message;
   }
 
   const base64Data = Buffer.from(resultOutput).toString("base64");
