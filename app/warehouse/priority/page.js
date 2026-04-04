@@ -9,16 +9,21 @@ async function runScoringAction() {
   let resultOutput = "";
 
   try {
-    // 1. Fetch all shipments to identify fulfilled orders
-    const { data: shipments } = await supabase.from("shipments").select("order_id");
-    const fulfilledIds = new Set((shipments || []).map((s) => s.order_id));
-    resultOutput += `Fetched ${fulfilledIds.size} fulfilled orders.\n`;
+    // Fetch orders with their shipment status via left join
+    // Orders where shipments array is empty are unfulfilled
+    const { data: ordersWithShipments, error: fetchErr } = await supabase
+      .from("orders")
+      .select("*, shipments(order_id)")
+      .order("order_id", { ascending: false })
+      .limit(5000);
 
-    // 2. Fetch all orders
-    const { data: allOrders } = await supabase.from("orders").select("*");
-    resultOutput += `Fetched ${(allOrders || []).length} total orders.\n`;
+    if (fetchErr) throw new Error(fetchErr.message);
 
-    const unfulfilled = (allOrders || []).filter((o) => !fulfilledIds.has(o.order_id));
+    const allOrders = ordersWithShipments || [];
+    const unfulfilled = allOrders.filter(
+      (o) => !o.shipments || o.shipments.length === 0
+    );
+    resultOutput += `Fetched ${allOrders.length} total orders.\n`;
     resultOutput += `Found ${unfulfilled.length} unfulfilled orders to score.\n`;
 
     if (unfulfilled.length === 0) {
