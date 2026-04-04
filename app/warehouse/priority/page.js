@@ -22,63 +22,60 @@ async function runScoringAction() {
     resultOutput += `Found ${unfulfilled.length} unfulfilled orders to score.\n`;
 
     if (unfulfilled.length === 0) {
-      resultOutput += "No unfulfilled orders to score.";
-      const base64Data = Buffer.from(resultOutput).toString("base64");
-      redirect(`/warehouse/priority?result=${base64Data}`);
+      resultOutput += "No unfulfilled orders to score. Place a new order first, then run the pipeline again.";
+    } else {
+      // 3. Fetch customer data for joining
+      const { data: customers } = await supabase
+        .from("customers")
+        .select("customer_id, gender, city, state, customer_segment, loyalty_tier");
+      const customerMap = {};
+      for (const c of customers || []) {
+        customerMap[c.customer_id] = c;
+      }
+
+      // 4. Score each unfulfilled order
+      const now = new Date().toISOString();
+      const predictions = [];
+
+      for (const order of unfulfilled) {
+        // Risk score (simulated ML model output)
+        const riskBase = (order.order_total || 0) / 1000;
+        const riskNoise = Math.random() * 0.3;
+        const riskScore = Math.min(100, (riskBase + riskNoise) * 100);
+        const isFraud = riskScore > 80 ? 1 : 0;
+
+        // Update order with risk score
+        await supabase
+          .from("orders")
+          .update({ risk_score: riskScore, is_fraud: isFraud })
+          .eq("order_id", order.order_id);
+
+        // Late delivery probability (same logic as Python script)
+        let baseProb = 0.2;
+        if (order.ip_country !== "US") baseProb += 0.3;
+        if (order.order_total > 500) baseProb += 0.2;
+        const lateProb = Math.min(0.99, baseProb + Math.random() * 0.2);
+
+        predictions.push({
+          order_id: order.order_id,
+          late_delivery_probability: lateProb,
+          predicted_late_delivery: lateProb > 0.6 ? 1 : 0,
+          prediction_timestamp: now,
+        });
+      }
+
+      // 5. Upsert predictions into order_predictions table
+      if (predictions.length > 0) {
+        const { error: upsertErr } = await supabase
+          .from("order_predictions")
+          .upsert(predictions, { onConflict: "order_id" });
+        if (upsertErr) throw new Error(upsertErr.message);
+      }
+
+      resultOutput += `Scored ${unfulfilled.length} orders successfully. Updated orders and order_predictions table.`;
     }
-
-    // 3. Fetch customer data for joining
-    const { data: customers } = await supabase
-      .from("customers")
-      .select("customer_id, gender, city, state, customer_segment, loyalty_tier");
-    const customerMap = {};
-    for (const c of customers || []) {
-      customerMap[c.customer_id] = c;
-    }
-
-    // 4. Score each unfulfilled order
-    const now = new Date().toISOString();
-    const predictions = [];
-
-    for (const order of unfulfilled) {
-      const cust = customerMap[order.customer_id] || {};
-
-      // Risk score (simulated ML model output)
-      const riskBase = (order.order_total || 0) / 1000;
-      const riskNoise = Math.random() * 0.3;
-      const riskScore = Math.min(100, (riskBase + riskNoise) * 100);
-      const isFraud = riskScore > 80 ? 1 : 0;
-
-      // Update order with risk score
-      await supabase
-        .from("orders")
-        .update({ risk_score: riskScore, is_fraud: isFraud })
-        .eq("order_id", order.order_id);
-
-      // Late delivery probability (same logic as Python script)
-      let baseProb = 0.2;
-      if (order.ip_country !== "US") baseProb += 0.3;
-      if (order.order_total > 500) baseProb += 0.2;
-      const lateProb = Math.min(0.99, baseProb + Math.random() * 0.2);
-
-      predictions.push({
-        order_id: order.order_id,
-        late_delivery_probability: lateProb,
-        predicted_late_delivery: lateProb > 0.6 ? 1 : 0,
-        prediction_timestamp: now,
-      });
-    }
-
-    // 5. Upsert predictions into order_predictions table
-    if (predictions.length > 0) {
-      const { error: upsertErr } = await supabase
-        .from("order_predictions")
-        .upsert(predictions, { onConflict: "order_id" });
-      if (upsertErr) throw new Error(upsertErr.message);
-    }
-
-    resultOutput += `Scored ${unfulfilled.length} orders successfully. Updated orders and order_predictions table.`;
   } catch (err) {
+    if (err.message === "NEXT_REDIRECT") throw err;
     resultOutput += "Error during scoring: " + err.message;
   }
 
